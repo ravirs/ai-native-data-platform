@@ -4,6 +4,8 @@ People and AI agents get numbers from the same governed metrics. Every answer us
 asker's access rights and leaves an audit record. The AI never writes SQL: it picks from defined metrics, and a question
 outside them is declined.
 
+[Demo page](https://ravirs.github.io/ai-native-data-platform/) with recorded answers.
+
 This is a reference build on synthetic retail data. All names and email addresses in it are invented.
 
 ## Set up
@@ -51,6 +53,11 @@ gdp test-set      # scores the 60 fixed questions in tests/questions.yml
 ```
 
 Expected answers are written by hand as SQL against the raw files, so a mistake in the models cannot hide itself.
+
+The keyword matcher scores 40 of 40 answerable questions, 10 of 10 out-of-scope ones and no exposed data. It was tuned on
+this set after scoring 33 of 40 on the first try, so expect less on new wording. The AI model has not been scored yet.
+
+`python scripts/record_demo.py` records the answers shown on the demo page in `docs/`.
 
 ## Where things are
 

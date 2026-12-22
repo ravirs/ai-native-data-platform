@@ -188,7 +188,7 @@ class QueryService:
     @staticmethod
     def _period(r: MetricRequest, info: dict, notes: list[str]) -> tuple[str | None, str | None]:
         if not r.start_date and not r.end_date:
-            notes.append(f"Covers all data, {info['data_from']} to {info['data_through']}.")
+            notes.append(f"Covers all dates, {info['data_from']} to {info['data_through']}.")
             if any(g.startswith(TIME) for g in r.group_by):     # keeps comparisons from adding a period after the data
                 return info["data_from"], info["data_through"]
             return None, None
