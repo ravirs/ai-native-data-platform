@@ -1,0 +1,6 @@
+# The exact columns each delivered file must have. A renamed, missing or extra column stops the build.
+customers: [customer_id, full_name, email, segment, home_region, signup_date]
+products: [product_id, product_name, category, unit_price, unit_cost]
+stores: [store_id, store_name, city, region]
+orders: [order_id, customer_id, store_id, order_date, status, channel]
+order_lines: [order_line_id, order_id, product_id, quantity, unit_price, unit_cost, discount]

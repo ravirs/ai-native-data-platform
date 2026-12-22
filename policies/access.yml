@@ -1,0 +1,72 @@
+# The one place that decides who sees what. Anything not listed here is not accessible.
+#
+# columns: what the role may use. "@all" means the shared list below.
+# rows:    a SQL condition; :region is filled from the signed-in user. No condition means every row.
+#          Condition text is trusted configuration, so review changes to this file like code.
+
+dimensions:   # breakdowns offered to people and agents, and the column each one reads
+  store__region:         {table: dim_stores, column: region, label: Store region}
+  store__city:           {table: dim_stores, column: city, label: Store city}
+  store__store_name:     {table: dim_stores, column: store_name, label: Store}
+  product__category:     {table: dim_products, column: category, label: Product category}
+  product__product_name: {table: dim_products, column: product_name, label: Product}
+  customer__segment:     {table: dim_customers, column: segment, label: Customer segment}
+  customer__home_region: {table: dim_customers, column: home_region, label: Customer home region}
+  customer__customer_name:   {table: dim_customers, column: customer_name, label: Customer, personal: true}
+  customer__email:       {table: dim_customers, column: email, label: Customer email, personal: true}
+  order__channel:        {table: fct_orders, column: channel, label: Sales channel}
+
+shared_columns: &shared
+  dim_products: [product_id, product_name, category, unit_price]
+  dim_stores: [store_id, store_name, city, region]
+  dim_customers: [customer_id, segment, home_region, signup_date]
+  fct_orders: [order_id, customer_id, store_id, order_date, status, channel, sales_region]
+  fct_order_lines: [order_line_id, order_id, product_id, customer_id, store_id, order_date, order_status,
+                    sales_channel, sales_region, quantity, gross_amount, net_amount]
+  fct_signups: [signup_id, customer_id, signup_date, home_region]
+  time_spine_daily: [date_day]
+
+roles:
+  analyst:
+    description: All regions. No costs, profit or personal data.
+    columns: *shared
+  finance:
+    description: All regions, with costs and profit. No personal data.
+    columns:
+      <<: *shared
+      dim_products: [product_id, product_name, category, unit_price, unit_cost]
+      fct_order_lines: [order_line_id, order_id, product_id, customer_id, store_id, order_date, order_status,
+                        sales_channel, sales_region, quantity, gross_amount, net_amount, cost_amount]
+  regional_manager:
+    description: One region only, with costs, profit and customer names. No email addresses.
+    requires: [region]
+    note: "Covers only the {region} region."
+    columns:
+      <<: *shared
+      dim_products: [product_id, product_name, category, unit_price, unit_cost]
+      dim_customers: [customer_id, customer_name, segment, home_region, signup_date]
+      fct_order_lines: [order_line_id, order_id, product_id, customer_id, store_id, order_date, order_status,
+                        sales_channel, sales_region, quantity, gross_amount, net_amount, cost_amount]
+    rows:
+      dim_stores: "region = :region"
+      fct_orders: "sales_region = :region"
+      fct_order_lines: "sales_region = :region"
+      fct_signups: "home_region = :region"
+      # Customers who live in the region or have bought there.
+      dim_customers: "home_region = :region or customer_id in (select customer_id from fct_orders where sales_region = :region)"
+  data_steward:
+    description: Everything, plus the audit log and approval of catalog descriptions.
+    can: [read_audit, approve_descriptions]
+    columns:
+      <<: *shared
+      dim_products: [product_id, product_name, category, unit_price, unit_cost]
+      dim_customers: [customer_id, customer_name, email, segment, home_region, signup_date]
+      fct_order_lines: [order_line_id, order_id, product_id, customer_id, store_id, order_date, order_status,
+                        sales_channel, sales_region, quantity, gross_amount, net_amount, cost_amount]
+
+users:   # sample users; `gdp tokens` issues each one an access token
+  ana:   {role: analyst}
+  farid: {role: finance}
+  rosa:  {role: regional_manager, region: North}
+  sven:  {role: regional_manager, region: South}
+  dara:  {role: data_steward}

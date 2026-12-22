@@ -1,0 +1,207 @@
+models:
+  - name: dim_customers
+    description: One row per customer, with name, contact address and segment.
+    semantic_model: {enabled: true, name: customers}
+    columns:
+      - {name: customer_id, data_type: integer, data_tests: [unique, not_null], entity: {type: primary, name: customer}}
+      - {name: customer_name, data_type: varchar, data_tests: [unique, not_null], description: Customer's name with customer number. Personal data., dimension: {type: categorical}}
+      - {name: email, data_type: varchar, description: Customer's email address. Personal data., dimension: {type: categorical}}
+      - {name: segment, data_type: varchar, description: "Consumer, Business or Member.", dimension: {type: categorical}}
+      - {name: home_region, data_type: varchar, description: Region where the customer lives., dimension: {type: categorical}}
+      - {name: signup_date, data_type: date}
+
+  - name: dim_products
+    description: One row per product, with category, list price and cost.
+    semantic_model: {enabled: true, name: products}
+    columns:
+      - {name: product_id, data_type: integer, data_tests: [unique, not_null], entity: {type: primary, name: product}}
+      - {name: product_name, data_type: varchar, description: Name of the product., dimension: {type: categorical}}
+      - {name: category, data_type: varchar, description: Product category., dimension: {type: categorical}}
+      - {name: unit_price, data_type: "decimal(12,2)"}
+      - {name: unit_cost, data_type: "decimal(12,2)"}
+
+  - name: dim_stores
+    description: One row per store, with city and sales region.
+    semantic_model: {enabled: true, name: stores}
+    columns:
+      - {name: store_id, data_type: integer, data_tests: [unique, not_null], entity: {type: primary, name: store}}
+      - {name: store_name, data_type: varchar, description: Name of the store., dimension: {type: categorical}}
+      - {name: city, data_type: varchar, description: City of the store., dimension: {type: categorical}}
+      - {name: region, data_type: varchar, description: Sales region of the store that took the order., dimension: {type: categorical}}
+
+  - name: fct_orders
+    description: One row per order, whatever its status.
+    semantic_model: {enabled: true, name: orders}
+    agg_time_dimension: order_date
+    columns:
+      - {name: order_id, data_type: integer, data_tests: [unique, not_null], entity: {type: primary, name: order}}
+      - {name: customer_id, data_type: integer, entity: {type: foreign, name: customer}}
+      - {name: store_id, data_type: integer, entity: {type: foreign, name: store}}
+      - {name: order_date, data_type: date, granularity: day, dimension: {type: time}}
+      - {name: status, data_type: varchar, description: "completed, returned or cancelled.", dimension: {type: categorical}}
+      - {name: channel, data_type: varchar, description: "store or online.", dimension: {type: categorical}}
+      - {name: sales_region, data_type: varchar, data_tests: [not_null]}
+    metrics:
+      - name: completed_orders
+        label: Completed orders
+        description: Orders that were completed. Excludes cancelled and returned orders.
+        type: simple
+        agg: count_distinct
+        expr: order_id
+        filter: "{{ Dimension('order__status') }} = 'completed'"
+        config: {meta: {owner: Sales Operations, unit: count}}
+      - name: active_customers
+        label: Active customers
+        description: Distinct customers with at least one completed order in the period.
+        type: simple
+        agg: count_distinct
+        expr: customer_id
+        filter: "{{ Dimension('order__status') }} = 'completed'"
+        config: {meta: {owner: Marketing, unit: count}}
+      - name: placed_orders
+        label: Placed orders
+        description: All orders, whatever their status. Building block for cancellation rate.
+        type: simple
+        agg: count_distinct
+        expr: order_id
+        config: {meta: {owner: Sales Operations, unit: count, building_block: true}}
+      - name: cancelled_orders
+        label: Cancelled orders
+        description: Orders that were cancelled. Building block for cancellation rate.
+        type: simple
+        agg: count_distinct
+        expr: order_id
+        filter: "{{ Dimension('order__status') }} = 'cancelled'"
+        config: {meta: {owner: Sales Operations, unit: count, building_block: true}}
+      - name: returned_orders
+        label: Returned orders
+        description: Orders that were returned. Building block for return rate.
+        type: simple
+        agg: count_distinct
+        expr: order_id
+        filter: "{{ Dimension('order__status') }} = 'returned'"
+        config: {meta: {owner: Sales Operations, unit: count, building_block: true}}
+      - name: delivered_orders
+        label: Delivered orders
+        description: Completed plus returned orders. Building block for return rate.
+        type: simple
+        agg: count_distinct
+        expr: order_id
+        filter: "{{ Dimension('order__status') }} <> 'cancelled'"
+        config: {meta: {owner: Sales Operations, unit: count, building_block: true}}
+
+  - name: fct_order_lines
+    description: One row per product on an order, with amounts after rounding.
+    semantic_model: {enabled: true, name: order_lines}
+    agg_time_dimension: order_date
+    columns:
+      - {name: order_line_id, data_type: integer, data_tests: [unique, not_null], entity: {type: primary, name: order_line}}
+      - {name: order_id, data_type: integer, entity: {type: foreign, name: order}}
+      - {name: product_id, data_type: integer, entity: {type: foreign, name: product}}
+      - {name: customer_id, data_type: integer, entity: {type: foreign, name: customer}}
+      - {name: store_id, data_type: integer, entity: {type: foreign, name: store}}
+      - {name: order_date, data_type: date, granularity: day, dimension: {type: time}}
+      - {name: order_status, data_type: varchar, dimension: {type: categorical}}
+      - {name: sales_channel, data_type: varchar}
+      - {name: sales_region, data_type: varchar, data_tests: [not_null]}
+      - {name: quantity, data_type: integer}
+      - {name: gross_amount, data_type: "decimal(14,2)", data_tests: [not_null]}
+      - {name: net_amount, data_type: "decimal(14,2)", data_tests: [not_null]}
+      - {name: cost_amount, data_type: "decimal(14,2)", data_tests: [not_null]}
+    metrics:
+      - name: net_revenue
+        label: Net revenue
+        description: Sales value of completed orders after discounts. Excludes cancelled and returned orders.
+        type: simple
+        agg: sum
+        expr: net_amount
+        filter: "{{ Dimension('order_line__order_status') }} = 'completed'"
+        config: {meta: {owner: Finance, unit: currency}}
+      - name: gross_revenue
+        label: Gross revenue
+        description: Sales value of completed orders at list price, before discounts.
+        type: simple
+        agg: sum
+        expr: gross_amount
+        filter: "{{ Dimension('order_line__order_status') }} = 'completed'"
+        config: {meta: {owner: Finance, unit: currency}}
+      - name: product_cost
+        label: Product cost
+        description: Cost of the products sold on completed orders. Building block for gross profit.
+        type: simple
+        agg: sum
+        expr: cost_amount
+        filter: "{{ Dimension('order_line__order_status') }} = 'completed'"
+        config: {meta: {owner: Finance, unit: currency, building_block: true}}
+      - name: units_sold
+        label: Units sold
+        description: Number of product units on completed orders.
+        type: simple
+        agg: sum
+        expr: quantity
+        filter: "{{ Dimension('order_line__order_status') }} = 'completed'"
+        config: {meta: {owner: Sales Operations, unit: count}}
+
+  - name: fct_signups
+    description: One row per customer signup.
+    semantic_model: {enabled: true, name: signups}
+    agg_time_dimension: signup_date
+    columns:
+      - {name: signup_id, data_type: integer, data_tests: [unique, not_null], entity: {type: primary, name: signup}}
+      - {name: customer_id, data_type: integer, entity: {type: foreign, name: customer}}
+      - {name: signup_date, data_type: date, granularity: day, dimension: {type: time}}
+      - {name: home_region, data_type: varchar}
+    metrics:
+      - name: new_customers
+        label: New customers
+        description: Customers who signed up in the period.
+        type: simple
+        agg: count_distinct
+        expr: signup_id
+        config: {meta: {owner: Marketing, unit: count}}
+
+metrics:
+  - name: gross_profit
+    label: Gross profit
+    description: Net revenue minus product cost, on completed orders.
+    type: derived
+    expr: net_revenue - product_cost
+    input_metrics: [{name: net_revenue}, {name: product_cost}]
+    config: {meta: {owner: Finance, unit: currency}}
+  - name: gross_margin
+    label: Gross margin
+    description: Gross profit as a share of net revenue.
+    type: derived
+    expr: (net_revenue - product_cost) / nullif(net_revenue, 0)
+    input_metrics: [{name: net_revenue}, {name: product_cost}]
+    config: {meta: {owner: Finance, unit: percent}}
+  - name: average_order_value
+    label: Average order value
+    description: Net revenue divided by completed orders.
+    type: ratio
+    numerator: net_revenue
+    denominator: completed_orders
+    config: {meta: {owner: Sales Operations, unit: currency}}
+  - name: return_rate
+    label: Return rate
+    description: Returned orders as a share of delivered (completed plus returned) orders.
+    type: ratio
+    numerator: returned_orders
+    denominator: delivered_orders
+    config: {meta: {owner: Sales Operations, unit: percent}}
+  - name: cancellation_rate
+    label: Cancellation rate
+    description: Cancelled orders as a share of all orders placed.
+    type: ratio
+    numerator: cancelled_orders
+    denominator: placed_orders
+    config: {meta: {owner: Sales Operations, unit: percent}}
+  - name: net_revenue_growth
+    label: Net revenue growth, month over month
+    description: Change in net revenue from the previous month, as a share of the previous month. Needs a breakdown by month.
+    type: derived
+    expr: (net_revenue - net_revenue_previous) / nullif(net_revenue_previous, 0)
+    input_metrics:
+      - {name: net_revenue}
+      - {name: net_revenue, alias: net_revenue_previous, offset_window: 1 month}
+    config: {meta: {owner: Finance, unit: percent, requires_group_by: metric_time__month}}

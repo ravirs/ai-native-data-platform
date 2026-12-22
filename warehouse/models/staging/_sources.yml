@@ -1,0 +1,5 @@
+sources:
+  - name: raw
+    description: CSV files as delivered. Every column is loaded as text.
+    schema: raw
+    tables: [{name: customers}, {name: products}, {name: stores}, {name: orders}, {name: order_lines}]

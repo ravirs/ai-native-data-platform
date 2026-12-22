@@ -1,0 +1,8 @@
+warehouse:
+  target: build
+  outputs:
+    build:
+      type: duckdb
+      path: "{{ env_var('GDP_DB') }}"
+      schema: main
+      threads: 4
